@@ -1,6 +1,49 @@
 global:
   scrape_interval: 10s
+  scrape_timeout: 8s
+
+# Remote Write target: High-Throughput vminsert cluster component
+remote_write:
+  - url: "http://vminsert:8480/insert/0/prometheus/api/v1/write"
+    send_timeout: 30s
+    stream_aggr:
+      dedup_interval: 10s
+
 scrape_configs:
+  # 1. Scrape vmagent's internal operational metrics
   - job_name: 'vmagent'
     static_configs:
       - targets: ['localhost:8429']
+        labels:
+          tier: 'telemetry-agent'
+          cluster: 'production-primary'
+
+  # 2. Scrape VictoriaMetrics Storage Node 1
+  - job_name: 'vmstorage-1'
+    static_configs:
+      - targets: ['vmstorage-1:8482']
+        labels:
+          node: 'storage-1'
+          tier: 'tsdb-storage'
+
+  # 3. Scrape VictoriaMetrics Storage Node 2
+  - job_name: 'vmstorage-2'
+    static_configs:
+      - targets: ['vmstorage-2:8482']
+        labels:
+          node: 'storage-2'
+          tier: 'tsdb-storage'
+
+  # 4. Scrape vminsert routing proxy
+  - job_name: 'vminsert'
+    static_configs:
+      - targets: ['vminsert:8480']
+        labels:
+          tier: 'ingestion-proxy'
+
+  # 5. Scrape vmselect query proxy
+  - job_name: 'vmselect'
+    static_configs:
+      - targets: ['vmselect:8481']
+        labels:
+          tier: 'query-engine'

@@ -1,10 +1,122 @@
-version: '3.5'
+version: '3.8'
+
 services:
-  victoriametrics:
-    image: victoriametrics/victoria-metrics:v1.96.0
-    container_name: victoriametrics
-    ports: ["8428:8428"]
-    volumes: ["vmdata:/victoria-metrics-data"]
-    command: ["-storageDataPath=/victoria-metrics-data", "-retentionPeriod=12m"]
+  # 1. Storage Node 1 (TSDB Partitions & Index Engine)
+  vmstorage-1:
+    image: victoriametrics/vmstorage:v1.99.0-cluster
+    container_name: vmstorage-1
+    restart: unless-stopped
+    ports:
+      - "8482:8482"
+    volumes:
+      - vmstorage-data-1:/vmstorage-data
+    command:
+      - '--storageDataPath=/vmstorage-data'
+      - '--retentionPeriod=12m'
+      - '--httpListenAddr=:8482'
+      - '--vminsertAddr=:8400'
+      - '--vmselectAddr=:8401'
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8482/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # 2. Storage Node 2 (Horizontal Partitioning & Replication)
+  vmstorage-2:
+    image: victoriametrics/vmstorage:v1.99.0-cluster
+    container_name: vmstorage-2
+    restart: unless-stopped
+    ports:
+      - "8483:8482"
+    volumes:
+      - vmstorage-data-2:/vmstorage-data
+    command:
+      - '--storageDataPath=/vmstorage-data'
+      - '--retentionPeriod=12m'
+      - '--httpListenAddr=:8482'
+      - '--vminsertAddr=:8400'
+      - '--vmselectAddr=:8401'
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8482/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # 3. vminsert: Stateless Ingestion Layer with Consistent Hashing
+  vminsert:
+    image: victoriametrics/vminsert:v1.99.0-cluster
+    container_name: vminsert
+    restart: unless-stopped
+    ports:
+      - "8480:8480"
+    command:
+      - '--httpListenAddr=:8480'
+      - '--storageNode=vmstorage-1:8400,vmstorage-2:8400'
+      - '--replicationFactor=2'
+    depends_on:
+      - vmstorage-1
+      - vmstorage-2
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8480/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # 4. vmselect: Stateless Query Engine with PromQL & MetricsQL
+  vmselect:
+    image: victoriametrics/vmselect:v1.99.0-cluster
+    container_name: vmselect
+    restart: unless-stopped
+    ports:
+      - "8481:8481"
+    command:
+      - '--httpListenAddr=:8481'
+      - '--storageNode=vmstorage-1:8401,vmstorage-2:8401'
+      - '--search.maxQueryDuration=30s'
+      - '--search.maxConcurrentRequests=16'
+    depends_on:
+      - vmstorage-1
+      - vmstorage-2
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8481/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # 5. vmagent: Lightweight Telemetry Collector & Remote-Write Buffer
+  vmagent:
+    image: victoriametrics/vmagent:v1.99.0
+    container_name: vmagent
+    restart: unless-stopped
+    ports:
+      - "8429:8429"
+    volumes:
+      - ./vmagent-config.yml:/etc/vmagent/vmagent.yml:ro
+      - vmagent-buffer:/vmagent-remotewrite-data
+    command:
+      - '--promscrape.config=/etc/vmagent/vmagent.yml'
+      - '--remoteWrite.url=http://vminsert:8480/insert/0/prometheus/api/v1/write'
+      - '--remoteWrite.tmpDataPath=/vmagent-remotewrite-data'
+      - '--remoteWrite.maxDiskUsagePerURL=1GB'
+    depends_on:
+      - vminsert
+
+  # 6. Grafana Visualization Dashboard
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: grafana-vm
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    depends_on:
+      - vmselect
+
 volumes:
-  vmdata: {}
+  vmstorage-data-1:
+  vmstorage-data-2:
+  vmagent-buffer:

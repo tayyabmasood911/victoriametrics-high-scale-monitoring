@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-vmstorage
+  labels:
+    app.kubernetes.io/name: vmstorage
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  serviceName: {{ .Release.Name }}-vmstorage
+  replicas: {{ .Values.vmstorage.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vmstorage
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vmstorage
+    spec:
+      containers:
+        - name: vmstorage
+          image: "{{ .Values.vmstorage.image.repository }}:{{ .Values.vmstorage.image.tag }}"
+          imagePullPolicy: {{ .Values.vmstorage.image.pullPolicy }}
+          args:
+            - "--storageDataPath=/vmstorage-data"
+            - "--retentionPeriod={{ .Values.vmstorage.retentionPeriod }}"
+            - "--httpListenAddr=:8482"
+            - "--vminsertAddr=:8400"
+            - "--vmselectAddr=:8401"
+          ports:
+            - name: http
+              containerPort: 8482
+            - name: vminsert
+              containerPort: 8400
+            - name: vmselect
+              containerPort: 8401
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8482
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /vmstorage-data
+          resources:
+            {{- toYaml .Values.vmstorage.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: {{ .Values.vmstorage.storage.storageClassName }}
+        resources:
+          requests:
+            storage: {{ .Values.vmstorage.storage.size }}

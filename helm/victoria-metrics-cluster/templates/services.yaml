@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-vmstorage
+  labels:
+    app.kubernetes.io/name: vmstorage
+spec:
+  clusterIP: None
+  ports:
+    - name: http
+      port: 8482
+      targetPort: 8482
+    - name: vminsert
+      port: 8400
+      targetPort: 8400
+    - name: vmselect
+      port: 8401
+      targetPort: 8401
+  selector:
+    app.kubernetes.io/name: vmstorage
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-vminsert
+  labels:
+    app.kubernetes.io/name: vminsert
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8480
+      targetPort: 8480
+  selector:
+    app.kubernetes.io/name: vminsert
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-vmselect
+  labels:
+    app.kubernetes.io/name: vmselect
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8481
+      targetPort: 8481
+  selector:
+    app.kubernetes.io/name: vmselect

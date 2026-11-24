@@ -1,0 +1,9 @@
+apiVersion: v2
+name: victoria-metrics-cluster
+description: Enterprise High-Scale VictoriaMetrics Cluster Helm Chart (vmstorage, vminsert, vmselect, vmagent)
+type: application
+version: 1.0.0
+appVersion: "1.99.0"
+maintainers:
+  - name: Tayyab Masood
+    email: tayyabmasood911@gmail.com

@@ -1,0 +1,58 @@
+global:
+  clusterDomain: cluster.local
+
+vmstorage:
+  replicaCount: 2
+  image:
+    repository: victoriametrics/vmstorage
+    tag: v1.99.0-cluster
+    pullPolicy: IfNotPresent
+  retentionPeriod: "12m"
+  storage:
+    size: 100Gi
+    storageClassName: gp3
+  resources:
+    limits:
+      cpu: "4"
+      memory: 8Gi
+    requests:
+      cpu: "1"
+      memory: 2Gi
+
+vminsert:
+  replicaCount: 3
+  image:
+    repository: victoriametrics/vminsert
+    tag: v1.99.0-cluster
+    pullPolicy: IfNotPresent
+  replicationFactor: 2
+  resources:
+    limits:
+      cpu: "2"
+      memory: 4Gi
+    requests:
+      cpu: "500m"
+      memory: 1Gi
+
+vmselect:
+  replicaCount: 3
+  image:
+    repository: victoriametrics/vmselect
+    tag: v1.99.0-cluster
+    pullPolicy: IfNotPresent
+  cacheSize: "2Gi"
+  resources:
+    limits:
+      cpu: "2"
+      memory: 4Gi
+    requests:
+      cpu: "500m"
+      memory: 1Gi
+
+vmagent:
+  replicaCount: 2
+  image:
+    repository: victoriametrics/vmagent
+    tag: v1.99.0
+    pullPolicy: IfNotPresent
+  scrapeInterval: 10s

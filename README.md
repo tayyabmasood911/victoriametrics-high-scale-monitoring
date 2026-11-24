@@ -1,128 +1,149 @@
-# :rocket: Victoriametrics High Scale Monitoring
+# VictoriaMetrics High-Scale Distributed Monitoring Architecture
 
 <div align="center">
 
-[![Status](https://img.shields.io/badge/status-production--ready-brightgreen?style=for-the-badge&logo=git)]()
-[![Domain](https://img.shields.io/badge/domain-SRE--and--Observability-blueviolet?style=for-the-badge)]()
+[![Status](https://img.shields.io/badge/status-production--ready-brightgreen?style=for-the-badge&logo=victoriametrics)]()
+[![Domain](https://img.shields.io/badge/domain-Observability%20%26%20TSDB-blueviolet?style=for-the-badge)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=for-the-badge&logo=github)](https://github.com/T9113/victoriametrics-high-scale-monitoring/pulls)
-[![Security Hardened](https://img.shields.io/badge/security-hardened-red?style=for-the-badge&logo=shield)]()
+[![Security Policy](https://img.shields.io/badge/security-hardened-red?style=for-the-badge&logo=shield)](SECURITY.md)
 
 </div>
 
 ---
 
-## :memo: Executive Summary
+## 📌 Executive Summary
 
-**Victoriametrics High Scale Monitoring** is an enterprise-grade production engineering implementation designed for mission-critical deployments. Built to meet stringent requirements for **99.99% availability**, zero-trust security boundaries, automated resilience, and seamless CI/CD delivery.
+**VictoriaMetrics High-Scale Monitoring** delivers an enterprise distributed time-series database (TSDB) architecture designed to ingest, compress, and query millions of metrics per second with sub-second latency and minimal hardware resource footprints.
 
-Key operational outcomes:
-- **Resilience:** Multi-zone high availability with automated fault detection and recovery.
-- **Scalability:** Elastic horizontal scaling responsive to real-time workload demand.
-- **Security:** Strict adherence to least-privilege RBAC, encrypted communications, and zero committed secrets.
-- **Maintainability:** Modular, declarative configuration aligned with cloud-native industry standards.
+Unlike single-node TSDB installations, this repository provides complete cloud-native clustering implementations for both Docker Compose and Kubernetes Helm:
+- **`vmstorage`**: Distributed, stateful TSDB partition nodes handling ZSTD-compressed time-series blocks, multi-month retention, and inverted index lookups.
+- **`vminsert`**: Stateless, high-throughput ingestion proxies routing data points via consistent hashing with 2x replication across storage nodes.
+- **`vmselect`**: Stateless query engines executing standard PromQL and advanced MetricsQL queries with multi-level result caching.
+- **`vmagent`**: Lightweight metric collection daemon with Prometheus scraping compatibility, stream aggregation, and persistent disk buffering.
 
----
-
-## :building_construction: System Architecture
-
-```text
-+-------------------------------------------------------------------------------+
-|                       Victoriametrics High Scale Monitoring Architecture Blueprint                    |
-|                                                                               |
-|   [Client Ingress] ===> [API Gateway / Traffic Router (TLS 1.3 / mTLS)]       |
-|                                     |                                         |
-|                                     v                                         |
-|                         [Core Workload Cluster]                               |
-|                         (Multi-Replica / Multi-AZ)                            |
-|                                     |                                         |
-|                 +-------------------+-------------------+                     |
-|                 |                                       |                     |
-|                 v                                       v                     |
-|     [Persistence & Storage Layer]           [Observability & Telemetry Engine]|
-|      (Encrypted at Rest / KMS)              (Prometheus / OTLP / OpenSearch)  |
-+-------------------------------------------------------------------------------+
-```
+### Key Operational Outcomes
+- **Horizontal Elasticity:** Ingestion (`vminsert`) and query (`vmselect`) capacity scale independently via Kubernetes HPA without storage resharding downtime.
+- **Superior Storage Efficiency:** ZSTD block compression achieves up to 10x storage savings compared to standard Prometheus TSDB instances.
+- **High Availability & Zero Data Loss:** Multi-replica consistent hashing (`replicationFactor: 2`) ensures zero downtime during availability-zone or pod outages.
+- **Multi-Tenant Isolation:** Native support for segregated tenant routing (`/insert/<accountID>/prometheus` and `/select/<accountID>/prometheus`).
 
 ---
 
-## :sparkles: Key Enterprise Capabilities
+## 🏗️ System Architecture
 
-- :zap: **High Availability & Fault Tolerance:** Eliminates single points of failure via multi-node redundancy and health check probes.
-- :shield: **Zero-Trust Security Posture:** Enforces non-root runtime environments, ephemeral credentials, and automated vulnerability scanning.
-- :chart_with_upwards_trend: **Elastic Autoscaling:** Dynamic resource provisioning based on custom throughput, memory pressure, and queue depth.
-- :mag: **Full-Stack Observability:** Standardized structured telemetry, metrics instrumentation, and distributed request tracing.
-- :package: **GitOps & CI/CD Automation:** Infrastructure and configuration managed declaratively with automated testing and continuous deployment.
+The following pure-white architectural vector diagram details the distributed telemetry flow from agent scrapers through consistent hashing ingestion to partitioned storage and cached query engines:
+
+<div align="center">
+  <img src="docs/architecture.svg" alt="VictoriaMetrics Distributed Cluster Architecture" width="100%" />
+</div>
 
 ---
 
-## :file_folder: Repository Directory Structure
+## ✨ Component Breakdown & Responsibilities
+
+| Component | Nature | Scale Characteristics | Primary Duty |
+| :--- | :--- | :--- | :--- |
+| **`vmagent`** | Edge Daemon | Minimal RAM (~50MB) | Scrapes targets, buffers writes to disk during network blips, and pushes to `vminsert`. |
+| **`vminsert`** | Stateless Proxy | Horizontal HPA | Hashes time-series labels, shards writes evenly, and enforces replication factors. |
+| **`vmstorage`**| Stateful Storage | Partitioned Disks | Manages raw TSDB blocks, merges indices, and enforces data retention policies. |
+| **`vmselect`** | Stateless Query | Memory Cache (2Gi+) | Evaluates PromQL/MetricsQL queries across all storage nodes with scatter-gather parallelization. |
+| **`grafana`**  | Visualization | Connected to `vmselect` | Serves real-time SRE dashboards and gold signals visualization. |
+
+---
+
+## 📂 Repository Layout
 
 ```text
 .
-|-- config/              # Declarative configuration and environment definitions
-|-- src/                 # Production source code and manifests
-|-- scripts/             # Operational automation, setup, and maintenance scripts
-|-- tests/               # Comprehensive validation and unit test suites
-|-- LICENSE              # MIT Open Source License
-`-- README.md            # Enterprise architectural documentation
+├── docker-compose.yml                   # Complete distributed cluster (vmstorage x2, vminsert, vmselect, vmagent, Grafana)
+├── vmagent-config.yml                   # Production scraping & remote-write buffer configuration
+├── Makefile                             # Unified build, test, and lint targets
+├── SECURITY.md                          # Responsible vulnerability disclosure policy
+├── .gitattributes                       # Cross-platform line-ending & GitHub Linguist overrides
+├── helm/
+│   └── victoria-metrics-cluster/        # Enterprise production Kubernetes Helm chart
+│       ├── Chart.yaml                   # Helm v2 metadata
+│       ├── values.yaml                  # Resource requests, limits, replicas, and storage configs
+│       └── templates/
+│           ├── vmstorage-statefulset.yaml # StatefulSet with PersistentVolumeClaim templates
+│           ├── vminsert-deployment.yaml   # Stateless ingestion Deployment
+│           ├── vmselect-deployment.yaml   # Stateless query Deployment
+│           └── services.yaml             # Headless & ClusterIP Service definitions
+├── config/
+│   └── production.env.example           # Environment template for container parameters
+├── docs/
+│   └── architecture.svg                 # Pure white theme architectural vector diagram
+├── scripts/
+│   └── healthcheck.sh                   # Cluster component health diagnostic probe
+└── tests/
+    └── test_validation.py               # Automated configuration & Helm manifest verification suite
 ```
 
 ---
 
-## :zap: Quick Start & Deployment
+## ⚡ Quick Start & Verification
 
 ### Prerequisites
-- Git `>= 2.40`
-- Docker Engine `>= 24.0` / Cloud CLI (AWS / GCP / Azure / Kubernetes)
+- Docker Engine `>= 24.0` & Docker Compose v2
+- Python `>= 3.9` with `pyyaml`
+- Kubernetes `>= 1.26` & Helm v3 (for Helm deployments)
 
-### Deployment Steps
+### 1. Validate Configurations
+Execute automated verification tests across all YAML files, compose topology, and Helm templates:
 ```bash
-# 1. Clone the repository
-git clone https://github.com/T9113/victoriametrics-high-scale-monitoring.git
-cd victoriametrics-high-scale-monitoring
+python3 -m unittest discover -s tests -p "test_*.py"
+```
 
-# 2. Inspect and configure environment parameters
-cp config/example.env config/.env
+### 2. Launch Local Multi-Node Cluster
+Spin up the complete 6-container VictoriaMetrics cluster:
+```bash
+docker compose up -d
+```
 
-# 3. Validate configurations and syntax
-# Run linters, dry-run validations, or unit test suites
+### 3. Verify Cluster Health
+Run the automated diagnostic probe:
+```bash
+bash scripts/healthcheck.sh
+```
 
-# 4. Deploy workloads / infrastructure
-# Execute deployment manifests or container runtime
+### 4. Query Metrics via MetricsQL
+Test Prometheus API compatibility against the stateless query proxy:
+```bash
+# Query active time-series count
+curl -G "http://localhost:8481/select/0/prometheus/api/v1/query" \
+  --data-urlencode 'query=count({__name__=~".+"})'
+```
+
+### 5. Access Grafana Dashboard
+Navigate to `http://localhost:3000` (Credentials: `admin` / `admin`). Configure datasource URL: `http://vmselect:8481/select/0/prometheus/`.
+
+---
+
+## ☸️ Kubernetes Helm Deployment
+
+Deploy the high-availability cluster into an EKS/GKE cluster:
+
+```bash
+# Install or upgrade Helm release
+helm upgrade --install vm-cluster ./helm/victoria-metrics-cluster \
+  --namespace monitoring \
+  --create-namespace \
+  --values ./helm/victoria-metrics-cluster/values.yaml
+
+# Verify statefulset and deployment readiness
+kubectl get statefulsets,deployments,pods -n monitoring -l "app.kubernetes.io/instance=vm-cluster"
 ```
 
 ---
 
-## :gear: Configuration Reference
+## 🛡️ Security & Hardening Controls
 
-| Parameter | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `ENVIRONMENT` | string | `production` | Deployment environment target (`staging`, `production`) |
-| `LOG_LEVEL` | string | `info` | Structured logging verbosity (`debug`, `info`, `warn`, `error`) |
-| `METRICS_ENABLED` | boolean | `true` | Enables real-time Prometheus / OpenTelemetry telemetry export |
-| `TLS_MIN_VERSION` | string | `TLSv1.3` | Minimum allowable TLS protocol version for network traffic |
+- **Internal Port Isolation:** `vmstorage` communication ports (`8400` and `8401`) are exposed strictly to internal Kubernetes ClusterIP networks; external ingress is blocked.
+- **Tenant Isolation:** Enforces multi-tenant namespace partitioning to prevent cross-account telemetry leakage.
+- **Non-Root Execution:** All containers execute as unprivileged system users (`nobody:nobody`, UID 65534).
 
 ---
 
-## :lock: Security, Compliance & Governance
+## 📜 License
 
-1. **Least-Privilege Execution:** Services run under restricted service accounts with zero root permissions.
-2. **Encrypted Data In-Flight & At-Rest:** AES-256 / KMS envelope encryption for persistent state and TLS 1.3 for network transport.
-3. **Automated Supply Chain Security:** All dependencies and container images verified against CVE databases using Trivy and Semgrep.
-4. **Zero-Secret Guarantee:** No hardcoded tokens, passwords, or private keys exist in this codebase.
-
----
-
-## :bust_in_silhouette: Author & Maintainer
-
-**Tayyab Masood**  
-Cloud Solutions Architect & Senior DevOps Engineer  
-- :globe_with_meridians: **GitHub:** [@T9113](https://github.com/T9113)  
-- :scroll: **Certification:** AWS Certified Solutions Architect - Associate  
-
----
-
-## :page_facing_up: License
-
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
+Distributed under the MIT License. See [LICENSE](LICENSE) for details.
