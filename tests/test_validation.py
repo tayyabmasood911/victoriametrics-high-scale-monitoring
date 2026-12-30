@@ -18,6 +18,9 @@ class TestVictoriaMetricsClusterConfig(unittest.TestCase):
             "helm/victoria-metrics-cluster/values.yaml",
             "helm/victoria-metrics-cluster/templates/vmstorage-statefulset.yaml",
             "helm/victoria-metrics-cluster/templates/vminsert-deployment.yaml",
+            "helm/victoria-metrics-cluster/templates/vmselect-deployment.yaml",
+            "helm/victoria-metrics-cluster/templates/vmagent-configmap.yaml",
+            "helm/victoria-metrics-cluster/templates/vmagent-deployment.yaml",
             "helm/victoria-metrics-cluster/templates/services.yaml",
             "docs/architecture.svg"
         ]
@@ -54,6 +57,21 @@ class TestVictoriaMetricsClusterConfig(unittest.TestCase):
         self.assertIn("vmstorage", values)
         self.assertIn("vminsert", values)
         self.assertIn("vmselect", values)
+        self.assertIn("vmagent", values)
+
+        with open("helm/victoria-metrics-cluster/templates/vmselect-deployment.yaml", "r", encoding="utf-8") as f:
+            vmselect_tpl = f.read()
+        self.assertIn("app.kubernetes.io/name: vmselect", vmselect_tpl)
+        self.assertIn("containerPort: 8481", vmselect_tpl)
+
+        with open("helm/victoria-metrics-cluster/templates/vminsert-deployment.yaml", "r", encoding="utf-8") as f:
+            vminsert_tpl = f.read()
+        self.assertNotIn("containerPort: 8481", vminsert_tpl)
+
+        with open("helm/victoria-metrics-cluster/templates/services.yaml", "r", encoding="utf-8") as f:
+            svc_tpl = f.read()
+        for comp in ["vmstorage", "vminsert", "vmselect", "vmagent"]:
+            self.assertIn(f"app.kubernetes.io/name: {comp}", svc_tpl)
 
     def test_architecture_diagram_white_theme(self):
         with open("docs/architecture.svg", "r", encoding="utf-8") as f:

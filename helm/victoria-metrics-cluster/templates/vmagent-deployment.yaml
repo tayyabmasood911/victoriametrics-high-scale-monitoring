@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-vmagent
+  labels:
+    app.kubernetes.io/name: vmagent
+spec:
+  replicas: {{ .Values.vmagent.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vmagent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vmagent
+    spec:
+      containers:
+        - name: vmagent
+          image: "{{ .Values.vmagent.image.repository }}:{{ .Values.vmagent.image.tag }}"
+          imagePullPolicy: {{ .Values.vmagent.image.pullPolicy }}
+          args:
+            - "--httpListenAddr=:8429"
+            - "--promscrape.config=/etc/vmagent/vmagent.yml"
+            - "--remoteWrite.url=http://{{ .Release.Name }}-vminsert:8480/insert/0/prometheus/api/v1/write"
+            - "--remoteWrite.tmpDataPath=/tmp/vmagent-remotewrite-data"
+          ports:
+            - name: http
+              containerPort: 8429
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8429
+          volumeMounts:
+            - name: config
+              mountPath: /etc/vmagent
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}-vmagent-config
+        - name: tmp
+          emptyDir: {}

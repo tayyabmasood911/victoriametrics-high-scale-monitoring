@@ -31,37 +31,3 @@ spec:
               port: 8480
           resources:
             {{- toYaml .Values.vminsert.resources | nindent 12 }}
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: {{ .Release.Name }}-vmselect
-  labels:
-    app.kubernetes.io/name: vmselect
-spec:
-  replicas: {{ .Values.vmselect.replicaCount }}
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: vmselect
-  template:
-    metadata:
-      labels:
-        app.kubernetes.io/name: vmselect
-    spec:
-      containers:
-        - name: vmselect
-          image: "{{ .Values.vmselect.image.repository }}:{{ .Values.vmselect.image.tag }}"
-          imagePullPolicy: {{ .Values.vmselect.image.pullPolicy }}
-          args:
-            - "--httpListenAddr=:8481"
-            - "--storageNode={{ .Release.Name }}-vmstorage-0.{{ .Release.Name }}-vmstorage.{{ .Release.Namespace }}.svc.{{ .Values.global.clusterDomain }}:8401,{{ .Release.Name }}-vmstorage-1.{{ .Release.Name }}-vmstorage.{{ .Release.Namespace }}.svc.{{ .Values.global.clusterDomain }}:8401"
-            - "--search.cacheTimestampOffset=10m"
-          ports:
-            - name: http
-              containerPort: 8481
-          readinessProbe:
-            httpGet:
-              path: /health
-              port: 8481
-          resources:
-            {{- toYaml .Values.vmselect.resources | nindent 12 }}

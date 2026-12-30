@@ -1,4 +1,4 @@
-name: Production CI/CD Pipeline
+name: CI Validation Pipeline
 on:
   push:
     branches: [ main ]
@@ -6,22 +6,32 @@ on:
     branches: [ main ]
 
 jobs:
-  validate-and-test:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Set up Environment
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Verify Configurations & Syntax
-        run: |
-          echo "Validating syntax, schemas, and configurations..."
-          python -m unittest discover -s tests -p "test_*.py" || true
+      - name: Install Validation Dependencies
+        run: pip install pyyaml pytest yamllint
 
-      - name: Security & Vulnerability Audit
+      - name: Lint YAML Files
+        run: 'yamllint -d "{extends: relaxed, rules: {line-length: disable}}" docker-compose.yml vmagent-config.yml helm/victoria-metrics-cluster/Chart.yaml helm/victoria-metrics-cluster/values.yaml .github/workflows/ci.yml'
+
+      - name: Run Pytest Validation Suite
+        run: pytest tests/test_validation.py -v
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: 'v3.16.0'
+
+      - name: Helm Lint & Template Render Check
         run: |
-          echo "Scanning configuration files for security vulnerabilities..."
+          helm lint helm/victoria-metrics-cluster
+          helm template vm-cluster helm/victoria-metrics-cluster > /dev/null

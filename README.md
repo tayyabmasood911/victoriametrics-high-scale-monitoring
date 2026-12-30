@@ -68,7 +68,9 @@ The following pure-white architectural vector diagram details the distributed te
 │           ├── vmstorage-statefulset.yaml # StatefulSet with PersistentVolumeClaim templates
 │           ├── vminsert-deployment.yaml   # Stateless ingestion Deployment
 │           ├── vmselect-deployment.yaml   # Stateless query Deployment
-│           └── services.yaml             # Headless & ClusterIP Service definitions
+│           ├── vmagent-configmap.yaml     # Scrape configuration ConfigMap for vmagent
+│           ├── vmagent-deployment.yaml    # Stateless scraping agent Deployment
+│           └── services.yaml              # Headless & ClusterIP Service definitions
 ├── config/
 │   └── production.env.example           # Environment template for container parameters
 ├── docs/
